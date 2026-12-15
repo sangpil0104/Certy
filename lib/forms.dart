@@ -107,9 +107,11 @@ Future<void> visit(BuildContext ctx, String link) async {
   if (ctx.mounted) message(ctx, '링크를 열 수 없어요. 발급처 주소를 확인해 주세요.');
 }
 
+typedef AddChoice = ({bool lookup, BatchScan? batch});
+
 class RegistrationActions extends StatefulWidget {
   const RegistrationActions({super.key, required this.onCreate});
-  final ValueChanged<ScanResult?> onCreate;
+  final ValueChanged<AddChoice> onCreate;
   @override
   State<RegistrationActions> createState() => _RegistrationActionsState();
 }
@@ -123,8 +125,14 @@ class _RegistrationActionsState extends State<RegistrationActions> {
       error = null;
     });
     try {
-      final result = await scanCertificate();
-      if (mounted && result != null) widget.onCreate(result);
+      final result = await scanCertificates(cancelled: () => !mounted);
+      if (!mounted || result == null) return;
+      if (result.records.isEmpty) {
+        throw const ScanException(
+          '자격증을 읽지 못했어요. 선명한 이미지나 잠기지 않은 PDF를 선택해 주세요.',
+        );
+      }
+      widget.onCreate((lookup: false, batch: result));
     } on ScanException catch (e) {
       if (mounted) setState(() => error = e.message);
     } finally {
@@ -145,9 +153,13 @@ class _RegistrationActionsState extends State<RegistrationActions> {
       );
     }
     const padding = EdgeInsets.symmetric(horizontal: 10);
-    final manual = FilledButton.icon(
-      onPressed: () => widget.onCreate(null),
-      style: FilledButton.styleFrom(padding: padding),
+    final manual = FilledButton.tonalIcon(
+      onPressed: () => widget.onCreate((lookup: false, batch: null)),
+      style: FilledButton.styleFrom(
+        padding: padding,
+        backgroundColor: soft,
+        foregroundColor: blue,
+      ),
       icon: const Icon(Icons.edit_outlined, size: 19),
       label: const Text('직접 입력'),
     );
@@ -165,6 +177,12 @@ class _RegistrationActionsState extends State<RegistrationActions> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        FilledButton.icon(
+          onPressed: () => widget.onCreate((lookup: true, batch: null)),
+          icon: const Icon(Icons.account_balance_outlined, size: 19),
+          label: const Text('기관 조회 · 일괄 등록'),
+        ),
+        gap(9),
         LayoutBuilder(
           builder: (ctx, box) {
             if (box.maxWidth <
@@ -295,10 +313,55 @@ Widget field(
 
 typedef RecordChange = ({Credential record, bool primary});
 
+const qnetUrl = 'https://www.q-net.or.kr/qlf002.do?gId=&gSite=Q.&id=qlf00201';
+
+// Both registration paths use the same suggested fields. Only trusted
+// directory addresses are offered as links, never URLs from a document.
+Credential scannedRecord(ScanResult scan, String id) {
+  final match = matchItem(scan.name);
+  final issuer = match?.issuer ?? scan.issuer;
+  final kind =
+      match?.kind ??
+      switch (scan.name) {
+        'TOEIC' || 'TOEIC Speaking' || 'TOEFL' || 'OPIc' => Kind.language,
+        '운전면허증' => Kind.license,
+        'ADsP' || 'ADP' || 'SQLP' || '무역영어' => Kind.private,
+        _ => Kind.tech,
+      };
+  final link =
+      match?.url ??
+      switch (issuer) {
+        '한국산업인력공단' => qnetUrl,
+        '대한상공회의소' => catalog[2].url,
+        '한국데이터산업진흥원' => catalog[1].url,
+        _ => '',
+      };
+  return Credential(
+    id: id,
+    group: id,
+    name: match?.name ?? scan.name,
+    kind: kind,
+    issuer: issuer,
+    number: scan.number,
+    grade: scan.grade,
+    acquired: scan.acquired,
+    expires: scan.expires,
+    noExpiry: false,
+    link: link,
+  );
+}
+
 class RecordForm extends StatefulWidget {
-  const RecordForm({super.key, this.original, this.parent, this.scan});
+  const RecordForm({
+    super.key,
+    this.original,
+    this.parent,
+    this.scan,
+    this.draft = false,
+  });
   final Credential? original, parent;
   final ScanResult? scan;
+  final bool draft;
   @override
   State<RecordForm> createState() => _RecordFormState();
 }
@@ -319,27 +382,19 @@ class _RecordFormState extends State<RecordForm> {
   @override
   void initState() {
     super.initState();
-    final old = widget.original,
-        base = old ?? widget.parent,
-        scan = widget.scan;
-    final p = matchItem(scan?.name ?? '');
-    name.text = base?.name ?? p?.name ?? scan?.name ?? '';
-    issuer.text = base?.issuer ?? p?.issuer ?? scan?.issuer ?? '';
-    kind =
-        base?.kind ??
-        p?.kind ??
-        (RegExp(
-              r'^(TOEIC|TOEFL|OPIc)$',
-              caseSensitive: false,
-            ).hasMatch(name.text)
-            ? Kind.language
-            : Kind.tech);
-    number.text = old?.number ?? scan?.number ?? '';
-    grade.text = old?.grade ?? scan?.grade ?? '';
-    acquired = old?.acquired ?? scan?.acquired;
-    expires = old?.expires ?? scan?.expires;
+    final old =
+        widget.original ??
+        (widget.scan == null ? null : scannedRecord(widget.scan!, ''));
+    final base = old ?? widget.parent;
+    name.text = base?.name ?? '';
+    issuer.text = base?.issuer ?? '';
+    kind = base?.kind ?? Kind.tech;
+    number.text = old?.number ?? '';
+    grade.text = old?.grade ?? '';
+    acquired = old?.acquired;
+    expires = old?.expires;
     noExpiry = expires == null && (old?.noExpiry ?? false);
-    link.text = base?.link ?? p?.url ?? '';
+    link.text = base?.link ?? '';
     memo.text = old?.memo ?? '';
   }
 
@@ -389,7 +444,9 @@ class _RecordFormState extends State<RecordForm> {
   @override
   Widget build(BuildContext context) {
     final isResult = widget.parent != null;
-    final title = widget.original != null
+    final title = widget.draft
+        ? '가져올 정보 수정'
+        : widget.original != null
         ? '기록 수정'
         : isResult
         ? '응시 이력 추가'
@@ -520,7 +577,10 @@ class _RecordFormState extends State<RecordForm> {
             Text(error!, style: type(14, color: coral)),
             gap(8),
           ],
-          FilledButton(onPressed: save, child: const Text('저장하기')),
+          FilledButton(
+            onPressed: save,
+            child: Text(widget.draft ? '수정 반영' : '저장하기'),
+          ),
         ],
       ),
     );

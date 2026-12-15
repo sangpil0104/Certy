@@ -119,7 +119,7 @@ extension _Dashboard on _HomeState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (onHome) SizedBox(height: 48, child: section('내 지갑')),
-            gap(desktop ? 35 : 20),
+            gap(desktop ? 17 : 10),
             const Icon(
               Icons.account_balance_wallet_rounded,
               size: 46,
@@ -131,13 +131,11 @@ extension _Dashboard on _HomeState {
               textAlign: TextAlign.center,
               style: type(16, color: muted),
             ),
-            gap(desktop ? 38 : 26),
+            gap(desktop ? 18 : 20),
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: RegistrationActions(
-                  onCreate: (scan) => edit(scan: scan),
-                ),
+                child: RegistrationActions(onCreate: register),
               ),
             ),
           ],

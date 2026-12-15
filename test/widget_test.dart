@@ -71,6 +71,7 @@ void main() {
         ? find.text(text)
         : find.descendant(of: find.byType(Dialog), matching: find.text(text));
     expect(label('직접 입력'), findsOneWidget);
+    expect(label('기관 조회 · 일괄 등록'), findsOneWidget);
     expect(label('사진 · PDF에서 읽기'), findsOneWidget);
     expect(label('예시 지갑 둘러보기'), findsNothing);
     expect(label('빠른 등록'), findsNothing);
@@ -97,6 +98,138 @@ void main() {
       );
     }
   }
+
+  Future<void> importText(WidgetTester t, String data) async {
+    await tap(t, '목록 붙여넣기');
+    await t.enterText(input('취득 내역'), data);
+    await tap(t, '목록 확인하기');
+  }
+
+  const list =
+      '컴퓨터활용능력 1급 취득일 2025.06.10 자격번호 TEST-1234\n'
+      '정보처리기사 취득일 2024.05.09\n'
+      '워드프로세서 취득일 2023.10.18';
+
+  testWidgets('외부 조회 주소에 지갑이나 인증 정보를 붙이지 않는다', (t) async {
+    final store = await start(t, const Size(390, 844), sample: true);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final links = <String>[];
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      links.add(call.arguments['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    final existing = store.wallet;
+    await tap(t, '자격증 추가');
+    await tap(t, '기관 조회 · 일괄 등록');
+    await tap(t, '네이버 자격증');
+    await tap(t, '공공 마이데이터');
+    await tap(t, '발급기관별로 조회하기');
+    for (final item in catalog) {
+      await tap(t, item.name);
+    }
+    await tap(t, 'Q-Net');
+    expect(links, [
+      'https://license.nid.naver.com/',
+      'https://www.mydata.go.kr/pc/intro/main.do',
+      ...catalog.map((item) => item.url),
+      'https://www.q-net.or.kr/qlf002.do?gId=&gSite=Q.&id=qlf00201',
+    ]);
+    expect(store.wallet, same(existing));
+  });
+
+  testWidgets('기관 목록 일괄 등록, 선택과 수정, 재등록 시 중복 제외', (t) async {
+    final store = await start(t, const Size(390, 844));
+    await tap(t, '기관 조회 · 일괄 등록');
+    expect(find.text('네이버 자격증'), findsOneWidget);
+    expect(find.text('공공 마이데이터'), findsOneWidget);
+    expect(find.text('SQLD'), findsNothing);
+    await capture(t, 'collect');
+    await tap(t, '발급기관별로 조회하기');
+    expect(find.text('SQLD'), findsOneWidget);
+    expect(find.text('한국사능력검정시험'), findsOneWidget);
+    await tap(t, '발급기관별로 조회하기');
+    await importText(t, list);
+    expect(find.text('3건 저장하기'), findsOneWidget);
+    expect(find.textContaining('TEST-1234'), findsNothing);
+    await tap(t, '워드프로세서');
+    await capture(t, 'review');
+    await t.tap(find.byTooltip('정보처리기사 정보 수정'));
+    await t.pumpAndSettle();
+    expect(find.text('가져올 정보 수정'), findsOneWidget);
+    await t.enterText(input('자격번호'), 'TEST-5678');
+    await tap(t, '수정 반영');
+    expect(await store.readLocal(), isNull);
+    await tap(t, '2건 저장하기');
+    final saved = Wallet.fromJson((await store.readLocal())!).records;
+    expect(saved.map((c) => c.name), ['컴퓨터활용능력', '정보처리기사']);
+    expect(saved.first.grade, '1급');
+    expect(saved.first.number, 'TEST-1234');
+    expect(saved.last.link, contains('q-net.or.kr'));
+    expect(saved.last.number, 'TEST-5678');
+    expect(saved.last.noExpiry, isFalse);
+    await tap(t, '자격증 추가');
+    await tap(t, '기관 조회 · 일괄 등록');
+    await importText(t, list);
+    expect(find.text('중복 제외'), findsOneWidget);
+    expect(find.textContaining('같은 이름이 있어요'), findsOneWidget);
+    await tap(t, '1건 저장하기');
+    expect(store.wallet.records.length, 3);
+    expect(store.wallet.records.last.name, '워드프로세서');
+  });
+
+  testWidgets('좁은 화면에서 민감정보, 빈 입력, 날짜 오류 및 취소 처리', (t) async {
+    final store = await start(t, const Size(320, 600));
+    await tap(t, '기관 조회 · 일괄 등록');
+    await importText(t, '인증코드 0000');
+    expect(find.textContaining('로그인 정보를 제외'), findsOneWidget);
+    await t.enterText(input('취득 내역'), '');
+    await tap(t, '목록 확인하기');
+    expect(find.textContaining('자격증명을 찾지 못했어요'), findsOneWidget);
+    await t.enterText(input('취득 내역'), 'SQLD 취득일 2099.01.01');
+    await tap(t, '목록 확인하기');
+    expect(find.text('취득일을 확인해 주세요'), findsOneWidget);
+    expect(
+      t
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '0건 저장하기'))
+          .onPressed,
+      isNull,
+    );
+    await tap(t, '자료 더 가져오기');
+    await importText(t, list);
+    await t.tap(find.byTooltip('닫기').last);
+    await t.pumpAndSettle();
+    expect(await store.readLocal(), isNull);
+    expect(store.wallet.records, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('다른 기관 자료를 이어 붙여도 수정 내용과 선택을 유지', (t) async {
+    final store = await start(t, const Size(390, 844));
+    await tap(t, '기관 조회 · 일괄 등록');
+    await importText(t, '컴활 1급 취득일 2024.07.09\n워드프로세서');
+    await tap(t, '워드프로세서');
+    await t.tap(find.byTooltip('컴퓨터활용능력 정보 수정'));
+    await t.pumpAndSettle();
+    await t.enterText(input('등급 또는 점수'), '2급');
+    await tap(t, '수정 반영');
+    await tap(t, '자료 더 가져오기');
+    await tap(t, '기존 2건 검토로 돌아가기');
+    expect(find.text('1건 저장하기'), findsOneWidget);
+    await tap(t, '자료 더 가져오기');
+    await importText(t, '한능검 1급\nSQLD\n컴활 2급 취득일 2024.07.09');
+    expect(find.text('중복 제외'), findsOneWidget);
+    expect(await store.readLocal(), isNull);
+    await tap(t, '3건 저장하기');
+    expect(store.wallet.records.map((c) => c.name), [
+      '컴퓨터활용능력',
+      '한국사능력검정시험',
+      'SQLD',
+    ]);
+    expect(store.wallet.records.first.grade, '2급');
+  });
 
   testWidgets('빈 홈에서 이름 입력 후 기관 자동 완성, 저장 후 조회, 수정, 삭제', (t) async {
     final store = await start(t, const Size(390, 844));

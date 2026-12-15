@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'collect.dart';
 import 'design.dart';
 import 'details.dart';
 import 'forms.dart';
@@ -173,17 +174,47 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   Future<void> add() async {
     final gen = store.generation;
-    final choice = await sheet<({ScanResult? scan})>(
+    final choice = await sheet<AddChoice>(
       context,
       SheetBody(
         '자격증 추가',
         RegistrationActions(
-          onCreate: (scan) => Navigator.pop(context, (scan: scan)),
+          onCreate: (choice) => Navigator.pop(context, choice),
         ),
       ),
     );
     if (!mounted || choice == null || gen != store.generation) return;
-    await edit(scan: choice.scan);
+    await register(choice);
+  }
+
+  Future<void> register(AddChoice choice) async {
+    final gen = store.generation;
+    final batch = choice.batch;
+    if (!choice.lookup && batch == null) return edit();
+    if (batch != null && batch.records.length == 1 && batch.failedFiles == 0) {
+      return edit(scan: batch.records.single);
+    }
+    final result = await sheet<ImportResult>(
+      context,
+      CollectSheet(
+        wallet: wallet,
+        initial: batch,
+        cloud: store.cloud.signedIn,
+        demo: store.demo,
+      ),
+    );
+    if (!mounted || result == null || gen != store.generation) return;
+    if (await persist(result.wallet, gen) &&
+        mounted &&
+        gen == store.generation) {
+      navigate(PageTab.wallet);
+      if (!store.alertError) {
+        message(
+          context,
+          store.demo ? '예시 지갑에만 반영했어요.' : '기록 ${result.count}건을 지갑에 추가했어요.',
+        );
+      }
+    }
   }
 
   Future<void> edit({
