@@ -6,6 +6,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val isPreview = providers.gradleProperty("certyPreview").orNull == "true"
+
 android {
     namespace = "app.certy.certy"
     compileSdk = 37
@@ -19,6 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "app.certy.wallet"
+        manifestPlaceholders["certyLabel"] = if (isPreview) "Certy 테스트" else "Certy"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -32,7 +35,13 @@ android {
     }
 
     val keys = rootProject.file("key.properties")
-    if (keys.exists()) {
+    if (isPreview) {
+        // A disposable runner key must never sign the production application ID.
+        buildTypes.getByName("release") {
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    } else if (keys.exists()) {
         val values = Properties().apply { keys.inputStream().use { load(it) } }
         signingConfigs.create("production") {
             keyAlias = values.getProperty("keyAlias")

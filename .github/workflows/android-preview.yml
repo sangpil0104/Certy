@@ -1,0 +1,60 @@
+name: Certy Android preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [.github/workflows/android-preview.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      ORG_GRADLE_PROJECT_certyPreview: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 and Java 17
+        run: |
+          git clone --quiet --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 493b58a7f990b9f69491a0116208c713946ece77
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+
+      - name: Verify dependencies and tests
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub --reporter expanded
+
+      - name: Build a standalone preview
+        run: flutter build apk --release --no-pub
+
+      - name: Check package, architecture and signature
+        shell: bash
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk Certy-Test.apk
+          apksigner verify --verbose --print-certs Certy-Test.apk
+          aapt dump badging Certy-Test.apk > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='app.certy.wallet.preview'" "$RUNNER_TEMP/badging.txt"
+          grep -F "arm64-v8a" "$RUNNER_TEMP/badging.txt"
+          grep -F "sdkVersion:" "$RUNNER_TEMP/badging.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt"; then exit 1; fi
+          sha256sum Certy-Test.apk | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Share the APK for seven days
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Certy-Test.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
