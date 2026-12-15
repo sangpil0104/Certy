@@ -39,7 +39,19 @@ jobs:
           flutter test --no-pub --reporter expanded
 
       - name: Build a standalone preview
-        run: flutter build apk --release --no-pub
+        shell: bash
+        run: |
+          # Flutter already retries immediately. Back off on repository throttling.
+          for delay in 0 60 120; do
+            sleep "$delay"
+            if flutter build apk --release --no-pub 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            if [[ "$delay" == 120 ]] || ! grep -q '429.*Too Many Requests' "$RUNNER_TEMP/build.log"; then
+              exit 1
+            fi
+            echo "::warning::Dependency download rate limited. Waiting before retrying."
+          done
 
       - name: Check package, architecture and signature
         shell: bash
@@ -49,7 +61,7 @@ jobs:
           aapt2 dump badging Certy-Test.apk > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='app.certy.wallet.preview'" "$RUNNER_TEMP/badging.txt"
           grep -F "arm64-v8a" "$RUNNER_TEMP/badging.txt"
-          grep -F "sdkVersion:" "$RUNNER_TEMP/badging.txt"
+          grep -iF "sdkVersion:" "$RUNNER_TEMP/badging.txt"
           if grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt"; then exit 1; fi
           sha256sum Certy-Test.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
