@@ -66,12 +66,53 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('빠른 등록과 저장 후 조회, 수정, 삭제', (t) async {
+  void expectRegistrationOptions({bool empty = false}) {
+    Finder label(String text) => empty
+        ? find.text(text)
+        : find.descendant(of: find.byType(Dialog), matching: find.text(text));
+    expect(label('직접 입력'), findsOneWidget);
+    expect(label('사진 · PDF에서 읽기'), findsOneWidget);
+    expect(label('예시 지갑 둘러보기'), findsNothing);
+    expect(label('빠른 등록'), findsNothing);
+    for (final preset in catalog) {
+      expect(label(preset.name), findsNothing);
+    }
+    if (empty) {
+      expect(find.text('아직 등록한 자격증이 없어요'), findsOneWidget);
+      expect(find.text('자격증 추가'), findsNothing);
+    }
+  }
+
+  Finder input(String label) => find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  );
+
+  void expectBlankForm(WidgetTester t) {
+    expect(find.text('자격증 등록'), findsOneWidget);
+    for (final field in ['자격증명 *', '등급 또는 점수', '발급기관', '자격번호', '발급 링크', '메모']) {
+      expect(
+        t.widget<TextField>(input(field)).controller!.text,
+        isEmpty,
+        reason: field,
+      );
+    }
+  }
+
+  testWidgets('빈 홈에서 이름 입력 후 기관 자동 완성, 저장 후 조회, 수정, 삭제', (t) async {
     final store = await start(t, const Size(390, 844));
+    expectRegistrationOptions(empty: true);
     await capture(t, 'first');
-    await tap(t, 'SQLD');
+    await tap(t, '직접 입력');
+    expectBlankForm(t);
     await capture(t, 'registration');
-    await t.enterText(find.byType(TextField).at(1), '합격');
+    await t.enterText(input('자격증명 *'), 'SQLD');
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(input('발급기관')).controller!.text, '한국데이터산업진흥원');
+    expect(
+      t.widget<TextField>(input('발급 링크')).controller!.text,
+      'https://www.dataq.or.kr/',
+    );
+    await t.enterText(input('등급 또는 점수'), '합격');
     await tap(t, '저장하기');
     expect(store.wallet.items.single.grade, '합격');
     expect(store.wallet.items.single.validity(today()), '기간 미입력');
@@ -81,7 +122,7 @@ void main() {
     expect(find.text('한국데이터산업진흥원'), findsOneWidget);
     await tap(t, '수정하기');
     await tap(t, '만료 없음');
-    await t.enterText(find.byType(TextField).at(1), '90점');
+    await t.enterText(input('등급 또는 점수'), '90점');
     await tap(t, '저장하기');
     expect(store.wallet.items.single.grade, '90점');
     expect(store.wallet.items.single.validity(today()), '만료 없음');
@@ -89,6 +130,40 @@ void main() {
     await tap(t, '기록 삭제');
     await tap(t, '삭제');
     expect(store.wallet.items, isEmpty);
+    expectRegistrationOptions(empty: true);
+    await tap(t, '내 지갑');
+    expectRegistrationOptions(empty: true);
+  });
+
+  testWidgets('빈 내 지갑에서 취소한 정보는 남지 않으며 목록에 없는 자격증도 등록 가능', (t) async {
+    final store = await start(t, const Size(360, 720));
+    await tap(t, '내 지갑');
+    expectRegistrationOptions(empty: true);
+    await tap(t, '직접 입력');
+    expectBlankForm(t);
+    await t.enterText(input('자격증명 *'), 'SQLD');
+    await t.enterText(input('등급 또는 점수'), '합격');
+    await t.tap(find.byTooltip('닫기'));
+    await t.pumpAndSettle();
+    expect(store.wallet.records, isEmpty);
+    expectRegistrationOptions(empty: true);
+    await tap(t, '직접 입력');
+    expectBlankForm(t);
+    await t.enterText(input('자격증명 *'), '대학 글쓰기 수료증');
+    await tap(t, '저장하기');
+    final record = store.wallet.items.single;
+    expect(record.name, '대학 글쓰기 수료증');
+    expect(record.issuer, isEmpty);
+    expect(record.link, isEmpty);
+    expect(record.grade, isEmpty);
+    expect(find.text(record.name), findsOneWidget);
+    await tap(t, '자격증 추가');
+    expectRegistrationOptions();
+    await tap(t, '직접 입력');
+    expectBlankForm(t);
+    await t.tap(find.byTooltip('닫기'));
+    await t.pumpAndSettle();
+    expect(store.wallet.items.single.name, record.name);
   });
   testWidgets('대표 이력, 상세 정보 가리기, 만료 예정 필터', (t) async {
     final store = await start(t, const Size(390, 844), sample: true);
@@ -131,12 +206,12 @@ void main() {
   });
   testWidgets('직접 입력과 시험 상태 변경', (t) async {
     final store = await start(t, const Size(1024, 800));
+    expectRegistrationOptions(empty: true);
     await capture(t, 'empty-desktop');
-    await tap(t, '자격증 추가');
     await tap(t, '직접 입력');
     await tap(t, '저장하기');
     expect(find.text('자격증명을 입력해 주세요.'), findsOneWidget);
-    await t.enterText(find.byType(TextField).first, '사무자동화산업기사');
+    await t.enterText(input('자격증명 *'), '사무자동화산업기사');
     await tap(t, '저장하기');
     expect(store.wallet.items.single.name, '사무자동화산업기사');
     await tap(t, '일정 추가');
@@ -157,17 +232,22 @@ void main() {
   });
   testWidgets('예시 지갑은 기기에 저장하지 않음', (t) async {
     final store = await start(t, const Size(380, 800));
+    await tap(t, 'MY');
     await tap(t, '예시 지갑 둘러보기');
     expect(store.demo, isTrue);
     await tap(t, '예시 화면 종료 · 내 지갑으로 돌아가기');
     expect(store.wallet.records, isEmpty);
     expect(await store.readLocal(), isNull);
+    expectRegistrationOptions(empty: true);
   });
   testWidgets('같은 이름의 기록을 묶거나 추가를 취소할 수 있음', (t) async {
     final store = await start(t, const Size(360, 720), sample: true);
     for (final label in ['취소', '이력에 추가', '따로 저장']) {
       await tap(t, '자격증 추가');
-      await tap(t, '컴퓨터활용능력');
+      expectRegistrationOptions();
+      await tap(t, '직접 입력');
+      expectBlankForm(t);
+      await t.enterText(input('자격증명 *'), '컴퓨터활용능력');
       await tap(t, '저장하기');
       await tap(t, label);
       expect(store.wallet.items.length, label == '따로 저장' ? 5 : 4);

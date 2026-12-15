@@ -2,15 +2,15 @@
 
 취득한 자격증과 어학 성적을 한곳에 모아 유효기간과 시험 일정을 관리하는 앱이다. Flutter와 Dart를 사용해 **ChatGPT 바이브 코딩**으로 만들었다.
 
-한능검, SQLD, 컴활은 발급기관과 발급 링크가 미리 채워진다. 다른 자격증은 직접 입력하거나 사진과 PDF에서 정보를 읽어 등록할 수 있다.
+처음에는 빈 지갑이 열린다. 원하는 자격증명을 직접 입력하거나 사진과 PDF에서 정보를 읽어 첫 자격증을 등록할 수 있다.
 
 <p align="center">
-  <img src="docs/preview/mobile.png" width="28%" alt="보유 자격증과 만료 예정 건수를 보여주는 휴대폰 홈 화면">
-  <img src="docs/preview/details.png" width="28%" alt="자격증 상세 정보와 발급기관 링크">
-  <img src="docs/preview/registration.png" width="28%" alt="SQLD 빠른 등록 양식">
+  <img src="docs/preview/first.png" width="28%" alt="등록 방법을 선택하는 빈 지갑">
+  <img src="docs/preview/registration.png" width="28%" alt="직접 입력을 위한 빈 자격증 등록 양식">
+  <img src="docs/preview/mobile.png" width="28%" alt="등록 후 홈 화면 예시">
 </p>
 
-[첫 실행](docs/preview/first.png) · [휴대폰 예시](docs/preview/mobile.png) · [PC 예시](docs/preview/desktop.png) · [등록 화면](docs/preview/registration.png) · [상세 화면](docs/preview/details.png)
+[첫 실행](docs/preview/first.png) · [휴대폰 예시](docs/preview/mobile.png) · [PC 첫 실행](docs/preview/empty-desktop.png) · [PC 예시](docs/preview/desktop.png) · [등록 화면](docs/preview/registration.png) · [상세 화면](docs/preview/details.png)
 
 ## 웹 앱 빌드하기
 
@@ -38,7 +38,9 @@ python -I tool/preview.py --check
 ## 사용 순서
 
 - **홈**에서 등록된 자격증 수와 만료 예정 수를 누르면 해당 목록이 열린다. 응시 이력은 대표 기록 한 건으로 집계한다. 총 등록 수에는 만료된 기록도 포함된다.
-- **자격증 추가**에서 직접 입력하거나, 원본을 선택해 추출된 정보를 검토한 뒤 저장한다. PDF는 첫 페이지, JPG와 PNG는 한 장씩 읽는다. 파일당 최대 15MB이다. [파일 인식 안내](docs/scan.md)
+- **빈 지갑**에서는 홈이나 내 지갑에서 **직접 입력** 또는 **사진 · PDF에서 읽기**를 선택한다. 첫 등록 후에는 **자격증 추가**로 같은 방법을 선택할 수 있다. 예시 지갑은 MY에서 별도로 열 수 있다.
+- **직접 입력**은 자격증명만으로 저장할 수 있다. 한능검, SQLD, 컴활 등 지원되는 이름을 입력하거나 파일에서 인식하면 발급기관과 발급 링크가 자동으로 채워진다.
+- **사진 · PDF에서 읽기**는 원본을 선택해 추출된 정보를 검토한 뒤 저장한다. PDF는 첫 페이지, JPG와 PNG는 한 장씩 읽는다. 파일당 최대 15MB이다. [파일 인식 안내](docs/scan.md)
 - **내 지갑**에서는 자격증명과 발급기관으로 검색한다. 등급과 번호는 상세 화면에 표시하며 번호는 눈 모양 버튼으로 확인한다. 날짜를 모르면 비워 두고, 기한이 없는 경우에만 ‘만료 없음’을 선택한다.
 - **이력 추가**로 같은 시험의 이전 성적과 새 성적을 함께 보관한다. 기존 기록을 선택해 대표 성적을 변경할 수 있다. 삭제는 선택한 한 건에만 적용한다.
 - **발급기관에서 확인**을 누르면 각 기관 사이트가 열린다. 로그인이 필요할 수 있다. 직접 등록한 다른 자격증에도 HTTPS 발급 링크를 지정할 수 있다. 개인정보나 로그인 토큰이 들어 있는 임시 주소는 입력하지 않는다. [기관별 조회·발급 경로](docs/issuers.md)

@@ -107,13 +107,14 @@ Future<void> visit(BuildContext ctx, String link) async {
   if (ctx.mounted) message(ctx, '링크를 열 수 없어요. 발급처 주소를 확인해 주세요.');
 }
 
-class CreateMenu extends StatefulWidget {
-  const CreateMenu({super.key});
+class RegistrationActions extends StatefulWidget {
+  const RegistrationActions({super.key, required this.onCreate});
+  final ValueChanged<ScanResult?> onCreate;
   @override
-  State<CreateMenu> createState() => _CreateMenuState();
+  State<RegistrationActions> createState() => _RegistrationActionsState();
 }
 
-class _CreateMenuState extends State<CreateMenu> {
+class _RegistrationActionsState extends State<RegistrationActions> {
   String? error;
   bool busy = false;
   Future<void> recognize() async {
@@ -123,7 +124,7 @@ class _CreateMenuState extends State<CreateMenu> {
     });
     try {
       final result = await scanCertificate();
-      if (mounted && result != null) Navigator.pop(context, result);
+      if (mounted && result != null) widget.onCreate(result);
     } on ScanException catch (e) {
       if (mounted) setState(() => error = e.message);
     } finally {
@@ -133,67 +134,60 @@ class _CreateMenuState extends State<CreateMenu> {
 
   @override
   Widget build(BuildContext context) {
-    Widget choice(
-      IconData icon,
-      String title,
-      String subtitle,
-      VoidCallback action,
-    ) => ListTile(
-      onTap: action,
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
+    if (busy) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          gap(12),
+          Text('기기에서 자격증을 읽고 있어요', style: type(15)),
+        ],
+      );
+    }
+    const padding = EdgeInsets.symmetric(horizontal: 10);
+    final manual = FilledButton.icon(
+      onPressed: () => widget.onCreate(null),
+      style: FilledButton.styleFrom(padding: padding),
+      icon: const Icon(Icons.edit_outlined, size: 19),
+      label: const Text('직접 입력'),
+    );
+    final scan = FilledButton.tonalIcon(
+      onPressed: recognize,
+      style: FilledButton.styleFrom(
+        padding: padding,
         backgroundColor: soft,
         foregroundColor: blue,
-        child: Icon(icon),
       ),
-      title: Text(title, style: type(16, weight: 700)),
-      subtitle: Text(subtitle, style: type(13, color: muted, weight: 500)),
-      trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+      icon: const Icon(Icons.document_scanner_outlined, size: 19),
+      label: const Text('사진 · PDF에서 읽기'),
     );
-    return SheetBody(
-      '자격증 추가',
-      busy
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (ctx, box) {
+            if (box.maxWidth <
+                300 * MediaQuery.textScalerOf(ctx).scale(15) / 15) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [manual, gap(9), scan],
+              );
+            }
+            return Row(
               children: [
-                gap(25),
-                const Center(child: CircularProgressIndicator()),
-                gap(18),
-                Text('기기에서 자격증을 읽고 있어요', style: type(16)),
-                gap(25),
+                Expanded(flex: 2, child: manual),
+                gap(10),
+                Expanded(flex: 3, child: scan),
               ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                choice(
-                  Icons.edit_outlined,
-                  '직접 입력',
-                  '자격증명만으로도 시작할 수 있어요.',
-                  () => Navigator.pop(context, 'manual'),
-                ),
-                choice(
-                  Icons.document_scanner_outlined,
-                  '사진 · PDF에서 읽기',
-                  'JPG, PNG 또는 PDF 첫 페이지 · 최대 15MB',
-                  recognize,
-                ),
-                if (error != null) Text(error!, style: type(14, color: coral)),
-                gap(14),
-                line,
-                gap(20),
-                Text('빠른 등록', style: type(14, color: muted)),
-                gap(7),
-                for (final p in catalog)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CategoryIcon(p.name, p.kind, size: 38),
-                    title: Text(p.name, style: type(16)),
-                    trailing: const Icon(Icons.add_rounded, color: blue),
-                    onTap: () => Navigator.pop(context, p),
-                  ),
-              ],
-            ),
+            );
+          },
+        ),
+        if (error != null) ...[
+          gap(12),
+          Text(error!, style: type(14, color: coral)),
+        ],
+      ],
     );
   }
 }
@@ -302,18 +296,9 @@ Widget field(
 typedef RecordChange = ({Credential record, bool primary});
 
 class RecordForm extends StatefulWidget {
-  const RecordForm({
-    super.key,
-    this.original,
-    this.parent,
-    this.item,
-    this.scan,
-    this.group,
-  });
+  const RecordForm({super.key, this.original, this.parent, this.scan});
   final Credential? original, parent;
-  final CatalogItem? item;
   final ScanResult? scan;
-  final String? group;
   @override
   State<RecordForm> createState() => _RecordFormState();
 }
@@ -337,7 +322,7 @@ class _RecordFormState extends State<RecordForm> {
     final old = widget.original,
         base = old ?? widget.parent,
         scan = widget.scan;
-    final p = widget.item ?? matchItem(scan?.name ?? '');
+    final p = matchItem(scan?.name ?? '');
     name.text = base?.name ?? p?.name ?? scan?.name ?? '';
     issuer.text = base?.issuer ?? p?.issuer ?? scan?.issuer ?? '';
     kind =
@@ -386,8 +371,7 @@ class _RecordFormState extends State<RecordForm> {
     final id = widget.original?.id ?? newId();
     final c = Credential(
       id: id,
-      group:
-          widget.original?.group ?? widget.parent?.group ?? widget.group ?? id,
+      group: widget.original?.group ?? widget.parent?.group ?? id,
       name: name.text.trim(),
       issuer: issuer.text.trim(),
       grade: grade.text.trim(),

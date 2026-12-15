@@ -105,8 +105,49 @@ extension _Dashboard on _HomeState {
     );
   }
 
+  Widget emptyWallet({required bool onHome}) {
+    final desktop = wide(context);
+    return Panel(
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          desktop ? 26 : 18,
+          desktop ? 18 : 12,
+          desktop ? 26 : 18,
+          desktop ? 24 : 18,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (onHome) SizedBox(height: 48, child: section('내 지갑')),
+            gap(desktop ? 35 : 20),
+            const Icon(
+              Icons.account_balance_wallet_rounded,
+              size: 46,
+              color: Color(0xff9cb8ff),
+            ),
+            gap(14),
+            Text(
+              '아직 등록한 자격증이 없어요',
+              textAlign: TextAlign.center,
+              style: type(16, color: muted),
+            ),
+            gap(desktop ? 38 : 26),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: RegistrationActions(
+                  onCreate: (scan) => edit(scan: scan),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      inset: 0,
+    );
+  }
+
   Widget dashboard(bool desktop) {
-    final empty = wallet.items.isEmpty;
     final items = wallet.items
       ..sort((a, b) {
         final x = a.expiring(now), y = b.expiring(now);
@@ -118,47 +159,26 @@ extension _Dashboard on _HomeState {
       });
     final future = wallet.upcoming(now);
     final inset = desktop ? 26.0 : 18.0;
-    final left = Panel(
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          inset,
-          desktop ? 18 : 12,
-          inset,
-          empty ? 15 : 6,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            section(
-              empty ? '빠른 등록' : '내 지갑',
-              more: empty ? '직접 입력' : '전체 보기',
-              action: empty ? () => edit() : () => navigate(PageTab.wallet),
-            ),
-            gap(2),
-            if (empty) ...[
-              lines(
-                catalog.map(
-                  (p) => entry(
-                    p.name,
-                    CategoryIcon(p.name, p.kind, size: desktop ? 46 : 40),
-                    const Icon(Icons.add_rounded, size: 23, color: blue),
-                    () => add(p),
+    final left = items.isEmpty
+        ? emptyWallet(onHome: true)
+        : Panel(
+            Padding(
+              padding: EdgeInsets.fromLTRB(inset, desktop ? 18 : 12, inset, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  section(
+                    '내 지갑',
+                    more: '전체 보기',
+                    action: () => navigate(PageTab.wallet),
                   ),
-                ),
+                  gap(2),
+                  lines(items.take(5).map(credentialRow)),
+                ],
               ),
-              line,
-              gap(4),
-              TextButton(
-                onPressed: preview,
-                child: Text('예시 지갑 둘러보기', style: type(14, color: blue)),
-              ),
-            ] else
-              lines(items.take(5).map(credentialRow)),
-          ],
-        ),
-      ),
-      inset: 0,
-    );
+            ),
+            inset: 0,
+          );
     final right = Panel(
       Padding(
         padding: EdgeInsets.fromLTRB(
@@ -341,6 +361,7 @@ extension _Dashboard on _HomeState {
     ),
   );
   Widget inventory() {
+    if (wallet.records.isEmpty) return emptyWallet(onHome: false);
     final q = query.text.trim().toLowerCase();
     final all = wallet.items
         .where(
@@ -410,14 +431,8 @@ extension _Dashboard on _HomeState {
             Icons.account_balance_wallet_outlined,
             filter == Filter.due && q.isEmpty
                 ? '만료 예정인 자격증이 없어요'
-                : wallet.items.isEmpty
-                ? '아직 비어 있어요'
                 : '해당하는 자격증이 없어요',
-            filter == Filter.due
-                ? '90일 이내에 만료되는 기록만 보여요.'
-                : wallet.items.isEmpty
-                ? '자격증을 추가해 보세요.'
-                : '검색어나 필터를 바꿔 보세요.',
+            filter == Filter.due ? '90일 이내에 만료되는 기록만 보여요.' : '검색어나 필터를 바꿔 보세요.',
           )
         else
           Panel(lines(all.map(credentialRow)), inset: wide(context) ? 24 : 16),

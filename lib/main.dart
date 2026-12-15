@@ -171,26 +171,30 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     return false;
   }
 
-  Future<void> add([CatalogItem? shortcut]) async {
+  Future<void> add() async {
     final gen = store.generation;
-    final choice = shortcut ?? await sheet<Object>(context, const CreateMenu());
-    if (!mounted || choice == null || gen != store.generation) return;
-    await edit(
-      item: choice is CatalogItem ? choice : null,
-      scan: choice is ScanResult ? choice : null,
+    final choice = await sheet<({ScanResult? scan})>(
+      context,
+      SheetBody(
+        '자격증 추가',
+        RegistrationActions(
+          onCreate: (scan) => Navigator.pop(context, (scan: scan)),
+        ),
+      ),
     );
+    if (!mounted || choice == null || gen != store.generation) return;
+    await edit(scan: choice.scan);
   }
 
   Future<void> edit({
     Credential? original,
     Credential? parent,
-    CatalogItem? item,
     ScanResult? scan,
   }) async {
     final gen = store.generation;
     final result = await sheet<RecordChange>(
       context,
-      RecordForm(original: original, parent: parent, item: item, scan: scan),
+      RecordForm(original: original, parent: parent, scan: scan),
     );
     if (!mounted || result == null || gen != store.generation) return;
     var record = result.record;
@@ -514,7 +518,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             style: type(desktop ? 31 : 25, weight: 760, spacing: -.85),
           ),
         ),
-        if (tab != PageTab.me)
+        if (schedule || (tab != PageTab.me && wallet.records.isNotEmpty))
           FilledButton.icon(
             onPressed: schedule ? () => exam() : () => add(),
             style: FilledButton.styleFrom(
