@@ -84,7 +84,7 @@ flutter test test/render_icons.dart
 
 [클라우드 설정](docs/cloud.md)에는 Supabase 마이그레이션, Google·카카오·Apple 로그인, 허용할 리디렉션 주소, 기기 간 충돌 처리와 탈퇴 테스트를 정리했다. 연결 설정이 없으면 소셜 로그인 버튼은 숨겨진다. 클라우드는 로그인할 때 최신 지갑을 읽고 수정 시 저장한다. 이미 열어 둔 다른 기기에서는 MY의 ‘최신 지갑 불러오기’로 갱신한다. 기기 지갑을 계정에 복사하려면 로그인 후 직접 가져오기를 선택한다.
 
-- Android는 JDK 17 호환 환경과 SDK 37이 필요하다. [알림 패키지 설정](https://pub.dev/packages/flutter_local_notifications#androidmanifestxml-setup)을 적용했다. 기기 확인용 빌드는 `flutter build apk --debug`로 생성한다. 배포용 `flutter build appbundle --release`는 로컬 `android/key.properties`에 storeFile, storePassword, keyAlias, keyPassword를 구성하고 실행한다. 서명 키가 없는 릴리스는 스토어에 제출할 수 없다. Windows에서 Android 도구가 한글 프로젝트 경로를 거부하면 영문 경로의 작업 사본으로 빌드한다.
+- Android는 JDK 21과 SDK 37을 사용한다. Java 17을 대상으로 컴파일하지만 Android 린트 검사에는 JDK 21을 사용한다. [알림 패키지 설정](https://pub.dev/packages/flutter_local_notifications#androidmanifestxml-setup)을 적용했다. 기기 확인용 빌드는 `flutter build apk --debug`로 생성한다. 배포용 `flutter build appbundle --release`는 로컬 `android/key.properties`에 storeFile, storePassword, keyAlias, keyPassword를 구성하고 실행한다. 서명 키가 없는 릴리스는 스토어에 제출할 수 없다. Windows에서 Android 도구가 한글 프로젝트 경로를 거부하면 영문 경로의 작업 사본으로 빌드한다.
 - iOS는 16 이상을 대상으로 한다. macOS와 Xcode에서 `flutter build ios --release --no-codesign`으로 먼저 확인하고, 배포할 팀과 서명 설정을 적용해 `flutter build ipa`로 패키징한다.
 - 출시 전에는 실제 기기에서 한글 OCR과 PDF, 알림 허용·거부·재부팅, OAuth 로그인 복귀와 탈퇴, 앱 업데이트 후 기록 보존을 확인한다. 계정별 접근 권한 및 기기 간 충돌 테스트에는 테스트 계정을 사용한다. 앱 식별자 `app.certy.wallet`은 임시로 정했으므로 배포 계정에서 사용 가능 여부도 확인한다.
 
